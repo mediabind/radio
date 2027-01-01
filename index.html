@@ -6,7 +6,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>Sacha's radio</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Lilita+One&family=Nunito:wght@500;700;900&display=swap">
 <style>
 :root{color-scheme:light;--wall:#ffc93c;--red:#d9342b;--deep:#a81f1c;--cream:#fff4df;--ink:#2c1018;--pink:#ffb3c4}
 *{box-sizing:border-box;min-width:0}
@@ -53,6 +53,26 @@ button{cursor:pointer;border:0}
 .still .screen{aspect-ratio:1}
 .still .now b{font-size:clamp(26px,3.6vw,42px)}
 @media(max-width:720px){.front{grid-template-columns:minmax(0,1fr)}.grille{display:none}}
+/* sing-along words */
+#words-box{display:none}
+.read .grille{display:none}
+.read #words-box{display:flex;flex-direction:column;background:var(--cream);border-radius:28px;padding:18px;min-height:300px}
+.read .front{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}
+.read .tv{order:-1;display:block;padding:14px}
+.read.still .screen{max-width:240px;margin:auto}
+.read .now{text-align:center}.read .now b{font-size:22px}
+#line{flex:1;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:4px 10px;text-align:center}
+#line button,#line p{font:700 clamp(36px,5.6vw,68px)/1.25 Andika,"Comic Sans MS",Nunito,sans-serif;margin:0;background:none;border-radius:16px;padding:0 10px;color:var(--ink)}
+#line p{font-size:clamp(24px,3vw,34px)}
+#line .past{color:#8a5a3c}
+#line .hit{background:var(--wall);box-shadow:0 5px 0 var(--red)}
+#soon{min-height:40px;text-align:center;font:700 clamp(18px,2.2vw,25px)/1.4 Andika,"Comic Sans MS",Nunito,sans-serif;color:#7b5147}
+.nudge{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;font-size:14px;margin-top:8px}
+.nudge button{background:var(--pink);border-radius:99px;min-height:44px;padding:6px 14px;font-weight:700}
+.nudge button[aria-pressed=true]{background:var(--ink);color:#fff}
+.keys #read{font:400 26px "Lilita One",sans-serif}.keys #read[aria-pressed=true]{background:var(--ink);color:#fff}
+@media(max-width:720px){.read .front{grid-template-columns:minmax(0,1fr)}.read #words-box{min-height:230px;padding:12px}.read.still .screen{max-width:200px}}
+@media(max-width:480px){.keys{gap:10px}.keys button{width:68px;height:68px}.keys #play{width:92px;height:92px}}
 @media(max-width:560px){.still .tv{grid-template-columns:240px;justify-content:center;text-align:center}}
 
 /* grown-ups */
@@ -91,11 +111,17 @@ a{color:#a81f1c;font-weight:700}
         <div class="screen"><div id="player"><p id="empty">No songs yet. Ask a grown-up to tune the radio.</p></div></div>
         <div class="now" aria-live="polite"><b id="title"></b><span id="artist"></span></div>
       </div>
+      <div id="words-box">
+        <div id="line"></div>
+        <div id="soon"></div>
+        <div class="nudge"><button id="slow" aria-pressed="false">Slow song</button><button id="early">Words sooner</button><button id="late">Words later</button></div>
+      </div>
     </div>
     <div class="keys">
       <button id="love" aria-label="I love this song" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21S2 14.6 2 8.2C2 5 4.5 3 7 3c2.2 0 4 1.300 5 3.200C13 4.300 14.800 3 17 3c2.500 0 5 2 5 5.200C22 14.600 12 21 12 21z"/></svg></button>
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M6 3l15 9-15 9z"/></svg></button>
       <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M3 4l11 8-11 8zM16 4h4v16h-4z"/></svg></button>
+      <button id="read" aria-label="Show the words" aria-pressed="true">Abc</button>
     </div>
   </div>
   <div class="dial" id="dial" role="group" aria-label="Stations"></div>
@@ -226,7 +252,7 @@ const keyOf = (a, t) => core(a) + '|' + plain(tidy(t));
 const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 // ---------- saved data ----------
-const blank = { songs: [], words: '', video: false, learn: true, learned: '', gone: [] };
+const blank = { songs: [], words: '', video: false, read: true, learn: true, learned: '', gone: [] };
 let db = blank, ytKey = '';
 try { db = { ...blank, ...JSON.parse(localStorage.radio || '{}') }; ytKey = localStorage.radioKey || ''; } catch {}
 const store = () => { try { localStorage.radio = JSON.stringify(db); } catch { say('This browser is not letting the radio save songs.'); } };
@@ -411,6 +437,108 @@ async function addLink(url) {
   queue(out);
 }
 
+// ---------- sing-along words ----------
+const MAX_WORDS = 5;       // most words on screen at once
+const SHOW_EARLY = 0.7;    // seconds a line appears before it is sung
+let sheet = [], sheetFor = null, shown = -2, slow = false, speaking = false, clock = { t: 0, at: 0 };
+const beats = w => Math.max(1, (plain(w).match(/[aeiouy]+/g) || []).length) + .4;
+const rude = RegExp('^(?:' + WORDS + ')$', 'i');
+
+// Exact word times, when a record has them: lines[].words[] with text and start_ms.
+function wordTimes(file) {
+  const out = {}; let base = null, line = null, piece = null;
+  for (const row of String(file || '').split('\n')) {
+    let m = /^(\s*)- text:\s*(.*)$/.exec(row);
+    if (m) {
+      const text = m[2].replace(/^'(.*)'\s*$/, (_, x) => x.replace(/''/g, "'")).replace(/^"(.*)"\s*$/, '$1');
+      base ??= m[1].length;
+      if (m[1].length <= base) { line = { words: [] }; piece = null; } else if (line) line.words.push(piece = { text });
+      continue;
+    }
+    if (m = /^\s*start_ms:\s*(\d+)/.exec(row)) { const s = m[1] / 1000; if (piece) piece.s = s; else if (line) { line.s = s; out[s.toFixed(1)] = line.words; } }
+  }
+  return out;
+}
+function makeSheet(rec) {
+  const exact = rec.hasWordSync ? wordTimes(rec.lyricsfile) : {}, lines = [];
+  for (const row of rec.syncedLyrics.split('\n')) {
+    const marks = [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    let text = row.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim();
+    text = text.replace(/\([^)]*\)/g, ' ').trim() || text.replace(/[()]/g, '').trim();   // leave out backing vocals
+    for (const m of marks) lines.push({ s: m[1] * 60 + +m[2], w: text.split(/\s+/).filter(x => /[\p{L}\d]/u.test(x)) });
+  }
+  lines.sort((a, b) => a.s - b.s);
+  const out = [];
+  lines.forEach((l, i) => {
+    if (!l.w.length) return;
+    const room = (lines[i + 1]?.s ?? l.s + 6) - l.s, total = l.w.reduce((n, w) => n + beats(w), 0);
+    const span = Math.min(room * .95, total * .5);   // do not stretch a short line over a long gap
+    let t = l.s, words = l.w.map(w => { const x = { w, s: t }; t += span * beats(w) / total; return x; });
+    const pieces = exact[l.s.toFixed(1)];
+    if (pieces?.length) {
+      const real = []; let fresh = true;
+      for (const q of pieces) { if (q.text.trim() && fresh) real.push(q.s); fresh = /\s$/.test(q.text); }
+      if (real.length === words.length && real.every(x => x >= 0)) words.forEach((x, k) => x.s = real[k]);
+    }
+    const parts = Math.ceil(words.length / MAX_WORDS), size = Math.ceil(words.length / parts);
+    for (let k = 0; k < words.length; k += size) out.push({ s: words[k].s, e: words[k + size]?.s ?? l.s + Math.min(room, span + 1.5), words: words.slice(k, k + size) });
+  });
+  return out;
+}
+async function getSheet() {
+  const s = now, tag = nowId;
+  if (!db.read || !s || sheetFor === tag || !ready) return;
+  const length = player.getDuration?.() || 0;
+  if (!length) return;
+  sheetFor = tag; sheet = []; shown = -2; note('Finding the words');
+  try {
+    const r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: s.t, artist_name: s.a }));
+    if (!r.ok) throw 0;
+    const all = (await r.json()).filter(x => x.syncedLyrics && plain(tidy(x.trackName)).includes(plain(s.t)) && (core(x.artistName).includes(core(s.a)) || core(s.a).includes(core(x.artistName))));
+    // The closest length is the closest recording, so its timing fits best.
+    const gap = x => Math.abs(x.duration - length) - (x.hasWordSync ? 1 : 0);
+    const best = all.sort((a, b) => gap(a) - gap(b))[0];
+    if (sheetFor !== tag) return;
+    if (best && Math.abs(best.duration - length) < 25) sheet = makeSheet(best);
+    shown = -2; if (!sheet.length) note('No words for this song. Just dance!');
+  } catch { if (sheetFor === tag) { note('No words this time. Just dance!'); } }
+}
+function note(m) { $('line').innerHTML = `<p>${esc(m)}</p>`; $('soon').textContent = ''; }
+const show = w => rude.test(plain(w)) ? '♪' : w;
+function follow() {
+  if (!db.read || !ready || !now || $('radio').hidden) return;
+  if (sheetFor !== nowId) return void getSheet();
+  if (!sheet.length || speaking) return;
+  // YouTube reports the time in steps, so fill in between them.
+  const raw = player.getCurrentTime?.() || 0, at = performance.now();
+  if (raw !== clock.t) clock = { t: raw, at };
+  const t = raw + (wanted ? Math.min(1, (at - clock.at) / 1000) * (slow ? .75 : 1) : 0) - (now.o || 0);
+  let i = sheet.findLastIndex((c, k) => t >= c.s - (k && sheet[k - 1].e > c.s - SHOW_EARLY ? 0 : SHOW_EARLY));
+  if (i >= 0 && t > sheet[i].e + 1.5) i = -1 - i;   // a long gap: music only
+  if (i !== shown) {
+    shown = i;
+    const c = i >= 0 && !Object.is(i, -0) ? sheet[i] : null, next = c ? sheet[i + 1] : sheet.find(x => x.s > t);
+    $('line').innerHTML = c ? c.words.map(x => `<button>${esc(show(x.w))}</button>`).join('') : '<p>♪ ♪ ♪</p>';
+    $('soon').textContent = next ? next.words.map(x => show(x.w)).join(' ') : '';
+  }
+  if (i >= 0) { const k = sheet[i].words.findLastIndex(x => t >= x.s); [...$('line').children].forEach((b, n) => { b.classList?.toggle('hit', n === k); b.classList?.toggle('past', n < k); }); }
+}
+setInterval(follow, 60);
+// Tap a word to hear it. The song waits.
+$('line').onclick = e => {
+  if (e.target.tagName !== 'BUTTON' || !window.speechSynthesis || e.target.textContent === '♪') return;
+  const resume = speaking ? speaking.resume : wanted; clearTimeout(speaking?.timer); speechSynthesis.cancel();
+  const me = speaking = { resume }; if (ready) player.pauseVideo();
+  [...$('line').children].forEach(b => b.classList.toggle('hit', b === e.target));
+  const u = new SpeechSynthesisUtterance(e.target.textContent.replace(/[^\p{L}\p{N}'’-]/gu, '')); u.lang = 'en-GB'; u.rate = .7;
+  const end = () => { if (speaking !== me) return; clearTimeout(me.timer); speaking = false; if (me.resume && !$('radio').hidden) player.playVideo(); };
+  u.onend = u.onerror = end; me.timer = setTimeout(end, 4000); speechSynthesis.speak(u);
+};
+$('slow').onclick = () => { slow = !slow; $('slow').setAttribute('aria-pressed', slow); if (ready) player.setPlaybackRate?.(slow ? .75 : 1); };
+const nudge = n => { if (now) { now.o = Math.round(((now.o || 0) + n) * 2) / 2; shown = -2; store(); } };
+$('early').onclick = () => nudge(-.5); $('late').onclick = () => nudge(.5);
+$('read').onclick = () => { db.read = !db.read; store(); face(); };
+
 // ---------- learning from hearts ----------
 let learning = false;
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -481,9 +609,9 @@ function boot() {
         if (data === 1) {
           const id = player.getVideoData?.().video_id;
           if (now && id && id !== nowId) { player.loadVideoById(nowId); return; }  // a suggested video was tapped
-          fails = 0; wanted = true; awake(true);
+          fails = 0; wanted = true; speaking = false; awake(true); player.setPlaybackRate?.(slow ? .75 : 1);
         }
-        if (data === 2) { wanted = false; awake(false); }
+        if (data === 2 && !speaking) { wanted = false; awake(false); }
         if (data === 0 && now) { now.plays++; store(); tune(true); learn(); }
         face();
       },
@@ -501,7 +629,8 @@ async function awake(on) { try { if (on && !lock) { lock = await navigator.wakeL
 document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) awake(true); });
 
 function face() {
-  $('radio').classList.toggle('on', wanted && !!now); $('radio').classList.toggle('still', !db.video);
+  $('radio').classList.toggle('on', wanted && !!now); $('radio').classList.toggle('still', !db.video); $('radio').classList.toggle('read', db.read); $('read').setAttribute('aria-pressed', db.read);
+  if (!now && !sheet.length) note('The words will show here');
   $('title').textContent = now ? now.t : ''; $('artist').textContent = now ? now.a : '';
   $('love').setAttribute('aria-pressed', !!now?.love);
   $('play').setAttribute('aria-label', wanted ? 'Pause' : 'Play');
@@ -552,7 +681,7 @@ async function another(s) {
   const bad = idOf(s) || s.v || s.c, no = [...(s.no || []), bad];
   try {
     const hit = await findVideo(s.a, s.t, no);
-    s.no = no; s.c = hit.c; s.v = hit.sure ? hit.v : '';
+    s.no = no; delete s.o; s.c = hit.c; s.v = hit.sure ? hit.v : '';
     if (idOf(s)) { say(`Found another version of ${s.t}. Have a listen.`); peek(s); }
     else if (s.v) say(`Only a music video was found for ${s.t}, so it is off while videos are off.`);
     else { s.st = 'held'; s.why = 'No other version found. Paste a link to the right one.'; say(`No other version of ${s.t} found. Paste a link to the right one.`); }
@@ -601,7 +730,7 @@ $('paste').onsubmit = async e => { e.preventDefault(); if (!ytKey) return say('A
 $('words').value = db.words; $('words').onchange = () => { db.words = $('words').value; store(); };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' })); a.download = 'radio-songs.json'; a.click(); };
 $('load').onclick = () => $('file').click();
-$('file').onchange = async () => { try { const j = JSON.parse(await $('file').files[0].text()); if (!Array.isArray(j.songs)) throw 0; const have = new Set(db.songs.map(s => keyOf(s.a, s.t))); let n = 0; for (const s of j.songs) if (s.a && s.t && [s.v, s.c].every(x => /^([\w-]{11})?$/.test(x || '')) && !have.has(keyOf(s.a, s.t))) { db.songs.push({ a: String(s.a), t: String(s.t), v: s.v || '', ...(s.c !== undefined && { c: s.c }), ...(s.by && { by: String(s.by) }), st: ['ok', 'held'].includes(s.st) ? s.st : 'wait', why: String(s.why || ''), plays: +s.plays || 0, love: !!s.love }); n++; } store(); draw(); say(`${n} songs loaded.`); } catch { say('That file is not a radio copy.'); } $('file').value = ''; };
+$('file').onchange = async () => { try { const j = JSON.parse(await $('file').files[0].text()); if (!Array.isArray(j.songs)) throw 0; const have = new Set(db.songs.map(s => keyOf(s.a, s.t))); let n = 0; for (const s of j.songs) if (s.a && s.t && [s.v, s.c].every(x => /^([\w-]{11})?$/.test(x || '')) && !have.has(keyOf(s.a, s.t))) { db.songs.push({ a: String(s.a), t: String(s.t), v: s.v || '', ...(s.c !== undefined && { c: s.c }), ...(s.by && { by: String(s.by) }), ...(+s.o && { o: +s.o }), st: ['ok', 'held'].includes(s.st) ? s.st : 'wait', why: String(s.why || ''), plays: +s.plays || 0, love: !!s.love }); n++; } store(); draw(); say(`${n} songs loaded.`); } catch { say('That file is not a radio copy.'); } $('file').value = ''; };
 
 // ---------- start ----------
 document.title = $('name').textContent = CHILD + "'s radio";
