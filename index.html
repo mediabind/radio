@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<title>Sacha's radio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--wall:#ffc93c;--red:#d9342b;--deep:#a81f1c;--cream:#fff4df;--ink:#2c1018;--pink:#ffb3c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:500 17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0}
+:focus-visible{outline:4px solid #1746d1;outline-offset:3px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* radio */
+#radio{max-width:1120px;margin:auto;padding:58px 16px 24px}
+.box{position:relative;background:var(--red);border-radius:44px;padding:clamp(16px,3vw,34px);box-shadow:0 14px 0 var(--deep)}
+.box::before{content:"";position:absolute;left:22%;right:22%;top:-40px;height:64px;border:16px solid var(--ink);border-bottom:0;border-radius:30px 30px 0 0;z-index:-1}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.top h1{color:var(--cream);font-size:clamp(30px,5vw,50px)}
+.small{background:var(--deep);color:var(--cream);border-radius:99px;padding:10px 18px;min-height:44px;font-weight:700;font-size:15px}
+.front{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:20px}
+.grille{border-radius:28px;background:var(--cream);display:grid;place-items:center;min-height:120px}
+.cone{width:min(82%,270px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--ink) 30%,transparent 34%) 0 0/20px 20px var(--pink);border:14px solid var(--ink)}
+.on .cone{animation:thump .55s ease-in-out infinite alternate}
+@keyframes thump{to{transform:scale(1.05)}}
+.tv{background:var(--ink);border-radius:28px;padding:12px}
+.screen{aspect-ratio:16/9;min-height:200px;width:100%;border-radius:18px;overflow:hidden;background:#000;color:var(--cream);display:grid;place-items:center;text-align:center}
+.screen iframe{width:100%;height:100%;border:0;display:block}
+.screen p{padding:20px;font-size:20px;font-weight:700}
+.now{color:var(--cream);padding:10px 8px 2px;min-height:66px}
+.now b{display:block;font:400 clamp(20px,3vw,28px)/1.1 "Lilita One",sans-serif}
+.keys{display:flex;justify-content:center;gap:clamp(14px,4vw,34px);align-items:center;margin-top:20px}
+.keys button{width:84px;height:84px;border-radius:50%;background:var(--cream);box-shadow:0 7px 0 var(--deep);display:grid;place-items:center}
+.keys #play{width:116px;height:116px;background:var(--wall)}
+.keys button:active{transform:translateY(5px);box-shadow:0 2px 0 var(--deep)}
+.keys svg{width:52%;height:52%;fill:var(--ink)}
+#love[aria-pressed=true] svg{fill:var(--red)}
+.dial{display:flex;align-items:flex-start;gap:18px;overflow-x:auto;padding:30px 6px 16px;scroll-snap-type:x proximity}
+.disc{flex:none;width:132px;background:none;font-weight:900;font-size:16px;line-height:1.15;scroll-snap-align:start;padding:6px}
+.disc i{display:grid;place-items:center;width:112px;height:112px;margin:0 auto 9px;border-radius:50%;background:repeating-radial-gradient(circle,#2c1018 0 2px,#47202c 3px 4px)}
+.disc span{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font:400 30px "Lilita One",sans-serif;background:var(--c) center/170%;color:#fff}
+.disc[aria-pressed=true] i{outline:7px solid var(--red);outline-offset:3px}
+.on .disc[aria-pressed=true] i{animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(max-width:720px){.front{grid-template-columns:minmax(0,1fr)}.grille{display:none}}
+
+/* grown-ups */
+#adult{background:var(--cream);min-height:100vh;padding:22px 16px 60px}
+#adult>*{max-width:900px;margin-inline:auto}
+#adult section{margin-top:38px}
+#adult h1{font-size:38px}#adult h2{font-size:27px;margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row input,textarea{flex:1 1 230px;width:100%;min-height:48px;border:2px solid var(--ink);border-radius:14px;background:#fff;padding:10px 14px}
+.go{background:var(--ink);color:#fff;border-radius:14px;min-height:48px;padding:10px 20px;font-weight:700}
+.go:disabled{opacity:.5}
+.lite{background:var(--pink);border-radius:99px;min-height:44px;padding:8px 16px;font-weight:700;font-size:15px}
+.list{list-style:none;margin:10px 0;padding:0}
+.list li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-bottom:1px solid #e5cfae}
+.list li>div{flex:1 1 220px}
+.list small{display:block;font-size:14px;color:#6b3f45}
+.list label{display:flex;gap:12px;align-items:center;flex:1;min-height:36px}
+input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--red)}
+#status{position:sticky;top:0;z-index:2;background:var(--ink);color:#fff;border-radius:0 0 14px 14px;padding:10px 16px;font-weight:700}
+#peek iframe{width:100%;max-width:480px;aspect-ratio:16/9;border:0;border-radius:14px}
+ol li{margin-bottom:6px}
+dialog{border:0;border-radius:26px;padding:26px;background:var(--cream);color:var(--ink);max-width:360px}
+dialog::backdrop{background:#2c1018b0}
+dialog input{width:100%;min-height:52px;font-size:22px;border:2px solid var(--ink);border-radius:14px;padding:8px 14px;margin:12px 0}
+a{color:#a81f1c;font-weight:700}
+</style>
+</head>
+<body>
+
+<main id="radio">
+  <div class="box">
+    <div class="top"><h1 id="name">Sacha's radio</h1><button class="small" id="gate">Grown-ups</button></div>
+    <div class="front">
+      <div class="grille" aria-hidden="true"><div class="cone"></div></div>
+      <div class="tv">
+        <div class="screen"><div id="player"><p id="empty">No songs yet. Ask a grown-up to tune the radio.</p></div></div>
+        <div class="now" aria-live="polite"><b id="title"></b><span id="artist"></span></div>
+      </div>
+    </div>
+    <div class="keys">
+      <button id="love" aria-label="I love this song" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21S2 14.6 2 8.2C2 5 4.5 3 7 3c2.2 0 4 1.300 5 3.200C13 4.300 14.800 3 17 3c2.500 0 5 2 5 5.200C22 14.600 12 21 12 21z"/></svg></button>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M6 3l15 9-15 9z"/></svg></button>
+      <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M3 4l11 8-11 8zM16 4h4v16h-4z"/></svg></button>
+    </div>
+  </div>
+  <div class="dial" id="dial" role="group" aria-label="Stations"></div>
+</main>
+
+<main id="adult" hidden>
+  <div id="status" role="status" hidden></div>
+  <div class="row" style="justify-content:space-between;padding-top:14px"><h1>Tune the radio</h1><button class="go" id="back">Back to the radio</button></div>
+  <p id="sum"></p>
+
+  <section id="setup">
+    <h2>YouTube key</h2>
+    <p>The radio needs a free YouTube key to find songs. It is saved only in this browser.</p>
+    <details id="how"><summary><b>How to get one (about 5 minutes, once)</b></summary>
+      <ol>
+        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank">Google Cloud Console</a> and create a project.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank">YouTube Data API v3</a> and press Enable.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Credentials</a>, then Create credentials, then API key.</li>
+        <li>Restrict the key to YouTube Data API v3, and to this website: <b id="site"></b></li>
+        <li>Paste it here.</li>
+      </ol>
+    </details>
+    <div class="row"><input id="key" type="password" autocomplete="off" placeholder="Paste your key" aria-label="YouTube key"><button class="go" id="savekey">Save key</button></div>
+  </section>
+
+  <section>
+    <h2>Add an artist</h2>
+    <form class="row" id="find"><input id="who" placeholder="Artist, such as Stevie Wonder" aria-label="Artist"><button class="go">Show clean songs</button></form>
+    <p class="row" id="ideas"></p>
+    <div id="picks"></div>
+  </section>
+
+  <section>
+    <h2>Add a YouTube link</h2>
+    <p>A single song, or a whole playlist from YouTube Music set to public or unlisted.</p>
+    <form class="row" id="paste"><input id="link" placeholder="https://music.youtube.com/playlist?list=..." aria-label="YouTube link"><button class="go">Check it</button></form>
+  </section>
+
+  <section id="starter">
+    <h2>Starter mix</h2>
+    <p id="startertext"></p>
+    <button class="go" id="start">Check and add the starter mix</button>
+  </section>
+
+  <section id="review" hidden>
+    <h2>Needs your ears</h2>
+    <p>These stay off the radio until you approve them.</p>
+    <div id="peek"></div>
+    <ul class="list" id="held"></ul>
+  </section>
+
+  <section id="waiting" hidden>
+    <h2>Not checked yet</h2>
+    <p id="waittext"></p><button class="go" id="resume">Carry on checking</button>
+  </section>
+
+  <section>
+    <h2>On the radio</h2>
+    <input id="filter" placeholder="Search songs" aria-label="Search songs" style="width:100%;min-height:48px;border:2px solid;border-radius:14px;padding:10px 14px">
+    <ul class="list" id="songs"></ul>
+  </section>
+
+  <section>
+    <h2>Extra words to watch for</h2>
+    <p>Swearing, drink, drugs, sex and violence are already on the list. Add your own, separated by commas.</p>
+    <textarea id="words" rows="2" aria-label="Extra words"></textarea>
+  </section>
+
+  <section>
+    <h2>Backup</h2>
+    <p>Songs are saved in this browser. Save a copy to move them to another device. The key is not included.</p>
+    <div class="row"><button class="lite" id="save">Save a copy</button><button class="lite" id="load">Load a copy</button><input type="file" id="file" accept=".json" hidden></div>
+  </section>
+</main>
+
+<dialog id="ask"><form id="askform"><h2>Grown-ups only</h2><label for="ans" id="sumq"></label><input id="ans" inputmode="numeric" autocomplete="off"><div class="row"><button class="go">Go in</button><button type="button" class="lite" id="no">Cancel</button></div></form></dialog>
+
+<script>
+{
+const CHILD = 'Sacha';
+const KNOWN_AFTER = 5;   // full plays before a song counts as one he knows
+const NO_REPEAT = 12;    // songs to wait before repeating one
+
+const STARTER = {
+  'The Beatles': ['Here Comes the Sun','Yellow Submarine',"Octopus's Garden",'Ob-La-Di, Ob-La-Da','All You Need Is Love'],
+  'Bob Marley & The Wailers': ['Three Little Birds','One Love / People Get Ready','Could You Be Loved','Sun Is Shining'],
+  'Stevie Wonder': ["Isn't She Lovely",'Sir Duke','Signed, Sealed, Delivered'],
+  'The Jackson 5': ['ABC','I Want You Back'],
+  'Queen': ['We Will Rock You',"You're My Best Friend"],
+  'ABBA': ['Dancing Queen','Mamma Mia','Thank You for the Music'],
+  'The Beach Boys': ["Surfin' U.S.A.",'Good Vibrations'],
+  'Louis Armstrong': ['What a Wonderful World'],
+  'Bill Withers': ['Lovely Day','Lean on Me'],
+  'Earth, Wind & Fire': ['September'],
+  'Jimmy Cliff': ['I Can See Clearly Now'],
+  'Chuck Berry': ['Johnny B. Goode'],
+  'Johnny Cash': ['Ring of Fire'],
+  'Aretha Franklin': ['I Say a Little Prayer']
+};
+const IDEAS = ['The Beatles','Bob Marley','Toots & The Maytals','Ray Charles','Nina Simone','Elvis Presley','Fleetwood Mac','Paul Simon','Cat Stevens','Ella Fitzgerald','Miriam Makeba','Buena Vista Social Club','David Bowie','Otis Redding'];
+
+// Any match sends a song to "Needs your ears". Whole words only, so "hello" is fine.
+const WORDS = 'f+u+c+k\\w*|motherf\\w*|sh[i1]t\\w*|bullshit|b[i1]tch\\w*|ass|arse|asshole\\w*|bastards?|dicks?|cocks?|puss(?:y|ies)|cunts?|piss\\w*|damn\\w*|goddamn|hell|crap|whores?|sluts?|hoes?|n[i1]gg\\w*|fag\\w*|sex\\w*|naked|nude|horny|orgasm\\w*|cocaine|heroin|crack|weed|ganja|marijuana|spliffs?|joints?|stoned|dope|lsd|drugs?|junkie\\w*|drunk|whiske?y|liquor|booze|vodka|cigarettes?|kill\\w*|murder\\w*|shoot|shot|guns?|suicide|rape\\w*';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const plain = s => String(s).replace(/&#39;|&quot;|&amp;/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const core = s => plain(s).replace(/^the /, '');
+// "Help! (Remastered 2009)" and "Help! - 2009 Remaster" both become "Help!"
+const tidy = s => String(s).replace(/\s*[([][^)\]]*(remaster|version|mix|mono|stereo|edit|feat|official|video|audio|lyric|live)[^)\]]*[)\]]/gi, '').replace(/\s+-\s+.*(remaster|version|mix|mono|stereo|edit|live).*$/i, '').trim();
+const keyOf = (a, t) => core(a) + '|' + plain(tidy(t));
+const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+
+// ---------- saved data ----------
+const blank = { songs: [], words: '' };
+let db = blank, ytKey = '';
+try { db = { ...blank, ...JSON.parse(localStorage.radio || '{}') }; ytKey = localStorage.radioKey || ''; } catch {}
+const store = () => { try { localStorage.radio = JSON.stringify(db); } catch { say('This browser is not letting the radio save songs.'); } };
+const say = m => { $('status').textContent = m; $('status').hidden = !m; };
+const live = () => db.songs.filter(s => s.st === 'ok' && s.v);
+
+// ---------- looking things up ----------
+// Apple's song search, read through a script tag because it does not allow fetch().
+const apple = term => new Promise((ok, bad) => {
+  const fn = 'apple' + Date.now(), el = document.createElement('script');
+  const done = f => x => { clearTimeout(t); delete window[fn]; el.remove(); f(x); };
+  const t = setTimeout(() => done(bad)(Error("Apple's song list did not answer. Try again in a minute.")), 12000);
+  window[fn] = done(ok);
+  el.onerror = () => done(bad)(Error("Could not reach Apple's song list."));
+  el.src = 'https://itunes.apple.com/search?' + new URLSearchParams({ term, media: 'music', entity: 'song', attribute: 'artistTerm', limit: 100, country: 'US', callback: fn });
+  document.head.append(el);
+});
+
+async function cleanSongs(artist) {
+  const { results = [] } = await apple(artist), want = core(artist);
+  const mine = results.filter(r => r.trackName && core(r.artistName).includes(want));
+  // "cleaned" means a bleeped edit, so the usual recording has swearing in it.
+  const bad = new Set(mine.filter(r => r.trackExplicitness !== 'notExplicit').map(r => plain(tidy(r.trackName))));
+  const seen = new Set(), out = [];
+  for (const r of mine) {
+    const k = plain(tidy(r.trackName));
+    if (!k || bad.has(k) || seen.has(k) || /karaoke|instrumental|interview|commentary|demo|outtake|take \d/i.test(r.trackName)) continue;
+    seen.add(k); out.push({ a: r.artistName, t: tidy(r.trackName) });
+  }
+  return { songs: out.slice(0, 30), dropped: bad.size };
+}
+
+async function lyricCheck(a, t) {
+  try {
+    const u = 'https://lrclib.net/api/search?' + new URLSearchParams({ track_name: t, artist_name: a });
+    let r = await fetch(u);
+    if (r.status === 429 || r.status === 503) { await sleep((+r.headers.get('Retry-After') || 20) * 1300); r = await fetch(u); }
+    if (!r.ok) return 'Lyrics could not be checked';
+    const hits = (await r.json()).filter(x => plain(tidy(x.trackName)).includes(plain(t)) && (core(x.artistName).includes(core(a)) || core(a).includes(core(x.artistName))));
+    if (hits.length && hits.every(x => x.instrumental)) return '';
+    const text = hits.map(x => x.plainLyrics || '').join('\n');
+    if (!text.trim()) return 'No lyrics found to check';
+    const extra = db.words.split(',').map(w => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
+    const found = new Set((text.match(RegExp('(?<![\\p{L}\\d])(?:' + [WORDS, ...extra].join('|') + ')(?![\\p{L}\\d])', 'giu')) || []).map(w => w.toLowerCase()));
+    return found.size ? 'Lyrics include: ' + [...found].slice(0, 6).join(', ') : '';
+  } catch { return 'Lyrics could not be checked'; }
+}
+
+async function yt(path, q) {
+  const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key: ytKey }));
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  const why = j.error?.errors?.[0]?.reason || '';
+  const e = Error(/quota|rateLimit/i.test(why) || r.status === 429 ? "YouTube's free daily limit is used up. Carry on tomorrow." : r.status === 404 ? 'YouTube could not find that. Is the playlist public or unlisted?' : 'YouTube said no: ' + (j.error?.message || r.status).toString().replace(/<[^>]*>/g, ''));
+  e.stop = r.status !== 404; throw e;
+}
+const secs = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+const playable = v => v.status?.embeddable !== false && v.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted' && secs(v.contentDetails?.duration) > 40 && secs(v.contentDetails?.duration) < 660;
+
+async function findVideo(a, t) {
+  const s = await yt('search', { part: 'snippet', type: 'video', q: a + ' ' + t, videoCategoryId: 10, videoEmbeddable: 'true', safeSearch: 'strict', maxResults: 8 });
+  const score = ({ snippet: n }) => {
+    const ch = plain(n.channelTitle), ti = plain(n.title), A = core(a), T = plain(t);
+    if (!ti.includes(T)) return -9;
+    let x = 0;
+    if (ch.includes(A)) x += 4; else if (ti.includes(A)) x += 1;
+    if (/ topic$/.test(ch) && ch.includes(A)) x += 3;
+    for (const w of ['live', 'cover', 'karaoke', 'remix', 'reaction', 'tribute', 'lesson', 'explicit', 'slowed', 'sped', 'instrumental', 'hour', 'trailer']) if (ti.split(' ').includes(w) && !T.split(' ').includes(w)) x -= 6;
+    return x;
+  };
+  const good = (s.items || []).filter(i => i.id?.videoId).map(i => [score(i), i.id.videoId]).filter(x => x[0] > 0).sort((p, q) => q[0] - p[0]);
+  if (!good.length) return null;
+  const d = await yt('videos', { part: 'contentDetails,status', id: good.map(g => g[1]).join(',') });
+  const okIds = new Set((d.items || []).filter(playable).map(v => v.id));
+  const hit = good.find(g => okIds.has(g[1]));
+  return hit ? { v: hit[1], sure: hit[0] >= 4 } : null;
+}
+
+// ---------- the checking queue ----------
+let busy = false;
+function queue(list) {
+  const have = new Set(db.songs.map(s => keyOf(s.a, s.t)));
+  let n = 0;
+  for (const s of list) { const k = keyOf(s.a, s.t); if (have.has(k)) continue; have.add(k); db.songs.push({ a: s.a, t: s.t, v: s.v || '', st: 'wait', why: '', plays: 0, love: false }); n++; }
+  store(); draw();
+  if (n) check(); else say('Those songs are already in your list.');
+}
+async function check() {
+  if (busy) return;
+  if (!ytKey) { say('Add your YouTube key first.'); $('how').open = true; $('key').focus(); return; }
+  busy = true; let held = 0, added = 0, s;
+  try {
+    while (s = db.songs.find(x => x.st === 'wait')) {
+      say(`Checking ${s.t} (${db.songs.filter(x => x.st === 'wait').length} to go)`);
+      let sure = true;
+      if (!s.v) { const hit = await findVideo(s.a, s.t); if (hit) { s.v = hit.v; sure = hit.sure; } }
+      s.why = !s.v ? 'No suitable video found. Paste a link to add it.' : await lyricCheck(s.a, s.t) || (sure ? '' : 'Not sure this is the right recording');
+      s.st = s.why ? 'held' : 'ok'; s.why ? held++ : added++;
+      store(); draw(); await sleep(1500);   // stay inside the lyrics service's limit
+    }
+    say(`Done. ${added} on the radio${held ? `, ${held} waiting for you below` : ''}.`);
+  } catch (e) { say(e.message || 'Could not reach YouTube. Check the connection.'); }
+  busy = false; draw();
+}
+
+async function addLink(url) {
+  const list = /[?&]list=([\w-]+)/.exec(url)?.[1], vid = /(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/.exec(url)?.[1];
+  if (!list && !vid) throw Error('That does not look like a YouTube link.');
+  let ids = [vid];
+  if (list && !vid) {
+    ids = []; let page = '';
+    do { const r = await yt('playlistItems', { part: 'contentDetails', playlistId: list, maxResults: 50, ...(page && { pageToken: page }) }); ids.push(...(r.items || []).map(i => i.contentDetails.videoId)); page = r.nextPageToken; } while (page && ids.length < 200);
+  }
+  const out = []; let skipped = 0;
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await yt('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(',') });
+    for (const v of r.items || []) {
+      if (!playable(v)) { skipped++; continue; }
+      let a = v.snippet.channelTitle.replace(/ - Topic$|VEVO$/g, ''), t = tidy(v.snippet.title);
+      const m = /^(.+?)\s+[-–]\s+(.+)$/.exec(t); if (m) { a = m[1]; t = m[2]; }
+      out.push({ a, t, v: v.id });
+    }
+  }
+  if (!out.length) throw Error(skipped ? 'YouTube marks that as not playable here: age limited, blocked from other sites, or too long.' : 'No songs found at that link.');
+  for (const s of out) { const old = db.songs.find(x => keyOf(x.a, x.t) === keyOf(s.a, s.t)); if (old && old.st === 'held' && !old.v) db.songs.splice(db.songs.indexOf(old), 1); }
+  queue(out);
+}
+
+// ---------- the radio ----------
+let player, ready = false, now = null, station = '*', recent = [], fails = 0, wanted = false, lock;
+const inStation = s => station === '*' || (station === '+' ? s.love : s.a === station);
+
+function choose() {
+  let pool = live().filter(inStation);
+  if (!pool.length) return null;
+  const gap = Math.min(NO_REPEAT, pool.length - 1);
+  const block = new Set(gap ? recent.slice(-gap) : []);
+  pool = pool.filter(s => !block.has(s.v));
+  if (station === '*' && now) { const other = pool.filter(s => s.a !== now.a); if (other.length) pool = other; }
+  // Loved songs come up more; songs he has heard less come up more, until he knows them.
+  const w = s => (s.love ? 2 : 1) * (s.plays < KNOWN_AFTER ? 1.6 : 1);
+  let r = Math.random() * pool.reduce((n, s) => n + w(s), 0);
+  return pool.find(s => (r -= w(s)) < 0) || pool[0];
+}
+function tune(play) {
+  const s = choose();
+  if (!s) { now = null; wanted = false; if (ready) player.stopVideo(); face(); return; }
+  now = s; recent.push(s.v); recent = recent.slice(-50);
+  wanted = play;
+  if (!player) boot(); else if (ready) play ? player.loadVideoById(s.v) : player.cueVideoById(s.v);
+  face();
+}
+function boot() {
+  if (!window.YT?.Player || player || !now) return;
+  player = new YT.Player('player', {
+    width: '100%', height: '100%', videoId: now.v,
+    playerVars: { rel: 0, fs: 0, disablekb: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady() { ready = true; if (player.getVideoData?.().video_id !== now?.v && now) player.cueVideoById(now.v); if (wanted) player.playVideo(); },
+      onStateChange({ data }) {
+        if (data === 1) {
+          const id = player.getVideoData?.().video_id;
+          if (now && id && id !== now.v) { player.loadVideoById(now.v); return; }  // a suggested video was tapped
+          fails = 0; wanted = true; awake(true);
+        }
+        if (data === 2) { wanted = false; awake(false); }
+        if (data === 0 && now) { now.plays++; store(); tune(true); }
+        face();
+      },
+      onError({ data }) {
+        if (data === 153) { $('title').textContent = 'YouTube needs this page to be on a website'; $('artist').textContent = ''; return; }
+        if (now && [100, 101, 150].includes(data)) { now.st = 'held'; now.why = 'YouTube will not play this video here. Remove it, then paste another link.'; store(); }
+        if (++fails < 5) tune(wanted); else { wanted = false; face(); $('title').textContent = 'Having trouble. Press play to try again.'; fails = 0; }
+        dial();
+      }
+    }
+  });
+}
+window.onYouTubeIframeAPIReady = boot;
+async function awake(on) { try { if (on && !lock) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } else if (!on) { await lock?.release(); } } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) awake(true); });
+
+function face() {
+  $('radio').classList.toggle('on', wanted && !!now);
+  $('title').textContent = now ? now.t : ''; $('artist').textContent = now ? now.a : '';
+  $('love').setAttribute('aria-pressed', !!now?.love);
+  $('play').setAttribute('aria-label', wanted ? 'Pause' : 'Play');
+  $('playicon').setAttribute('d', wanted ? 'M5 3h5v18H5zM14 3h5v18h-5z' : 'M6 3l15 9-15 9z');
+}
+function dial() {
+  const by = {}; for (const s of live()) (by[s.a] ??= []).push(s);
+  const names = Object.keys(by).sort((a, b) => core(a) < core(b) ? -1 : 1);
+  if (station !== '*' && station !== '+' && !by[station]) station = '*';
+  const loved = live().filter(s => s.love);
+  const disc = (id, label, mark, v) => `<button class="disc" data-s="${esc(id)}" aria-pressed="${station === id}"><i><span style="--c:hsl(${hue(label)} 65% 42%)${v ? `;background-image:url(https://i.ytimg.com/vi/${esc(v)}/mqdefault.jpg)` : ''}">${v ? '' : esc(mark)}</span></i>${esc(label)}</button>`;
+  $('dial').innerHTML = !names.length ? '' : disc('*', 'Everything', '★') + (loved.length ? disc('+', 'Songs I love', '♥') : '') + names.map(a => disc(a, a, core(a)[0]?.toUpperCase(), by[a][0].v)).join('');
+}
+$('dial').onclick = e => { const b = e.target.closest('.disc'); if (!b) return; station = b.dataset.s; dial(); tune(true); };
+$('play').onclick = () => { if (!now) return tune(true); wanted = !wanted; if (ready) wanted ? player.playVideo() : player.pauseVideo(); face(); };
+$('next').onclick = () => tune(true);
+$('love').onclick = () => { if (!now) return; now.love = !now.love; store(); face(); dial(); };
+
+// ---------- grown-ups ----------
+let sumA, sumB;
+$('gate').onclick = () => { sumA = 6 + Math.floor(Math.random() * 4); sumB = 12 + Math.floor(Math.random() * 7); $('sumq').textContent = `What is ${sumA} × ${sumB}?`; $('ans').value = ''; $('ask').showModal(); };
+$('no').onclick = () => $('ask').close();
+$('askform').onsubmit = e => { e.preventDefault(); if (+$('ans').value !== sumA * sumB) { $('ans').value = ''; $('sumq').textContent = `Not quite. What is ${sumA} × ${sumB}?`; return; } $('ask').close(); if (ready) player.pauseVideo(); wanted = false; face(); $('radio').hidden = true; $('adult').hidden = false; draw(); scrollTo(0, 0); };
+$('back').onclick = () => { $('peek').innerHTML = ''; $('adult').hidden = true; $('radio').hidden = false; dial(); if (!now || now.st !== 'ok' || !db.songs.includes(now)) tune(false); face(); };
+
+function draw() {
+  const L = live(), held = db.songs.filter(s => s.st === 'held'), wait = db.songs.filter(s => s.st === 'wait');
+  const known = L.filter(s => s.plays >= KNOWN_AFTER).length;
+  $('sum').textContent = L.length ? `${L.length} songs by ${new Set(L.map(s => s.a)).size} artists on the radio. ${CHILD} has heard ${known} of them ${KNOWN_AFTER} times or more.` : 'No songs on the radio yet.';
+  $('key').placeholder = ytKey ? 'Key saved. Paste a new one to replace it' : 'Paste your key';
+  $('starter').hidden = Object.entries(STARTER).every(([a, ts]) => ts.every(t => db.songs.some(s => keyOf(s.a, s.t) === keyOf(a, t))));
+  const row = (s, btns, note) => `<li data-i="${db.songs.indexOf(s)}"><div><b>${esc(s.t)}</b><small>${esc(s.a)}${note ? '. ' + esc(note) : ''}</small></div>${btns}</li>`;
+  $('review').hidden = !held.length;
+  $('held').innerHTML = held.map(s => row(s, (s.v ? '<button class="lite" data-do="hear">Listen</button><button class="go" data-do="yes">Approve</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', s.why)).join('');
+  $('waiting').hidden = !wait.length || busy; $('waittext').textContent = `${wait.length} songs still to check.`;
+  const f = plain($('filter').value);
+  $('songs').innerHTML = L.filter(s => plain(s.a + ' ' + s.t).includes(f)).sort((p, q) => core(p.a) < core(q.a) ? -1 : 1).map(s => row(s, '<button class="lite" data-do="bin">Remove</button>', `Played ${s.plays} ${s.plays === 1 ? 'time' : 'times'}${s.love ? ', loved' : ''}`)).join('') || '<li>Nothing here yet.</li>';
+}
+$('adult').addEventListener('click', e => {
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const s = db.songs[b.closest('li').dataset.i], act = b.dataset.do;
+  if (act === 'hear') { $('peek').innerHTML = `<iframe allow="autoplay; encrypted-media" title="Preview" src="https://www.youtube.com/embed/${esc(s.v)}?autoplay=1&rel=0&playsinline=1"></iframe>`; $('peek').scrollIntoView({ block: 'center' }); return; }
+  if (act === 'yes') { s.st = 'ok'; s.why = ''; }
+  if (act === 'bin') db.songs.splice(db.songs.indexOf(s), 1);
+  $('peek').innerHTML = ''; store(); draw();
+});
+$('filter').oninput = draw;
+$('resume').onclick = check;
+$('savekey').onclick = () => { const k = $('key').value.trim(); if (!k) return; ytKey = k; $('key').value = ''; try { localStorage.radioKey = k; } catch {} $('how').open = false; say('Key saved.'); draw(); if (db.songs.some(s => s.st === 'wait')) check(); };
+$('start').onclick = () => queue(Object.entries(STARTER).flatMap(([a, ts]) => ts.map(t => ({ a, t }))));
+$('ideas').innerHTML = IDEAS.map(a => `<button type="button" class="lite">${esc(a)}</button>`).join('');
+$('ideas').onclick = e => { if (e.target.tagName === 'BUTTON') { $('who').value = e.target.textContent; $('find').requestSubmit(); } };
+let found = [];
+$('find').onsubmit = async e => {
+  e.preventDefault(); const a = $('who').value.trim(); if (!a) return;
+  say('Looking up ' + a);
+  try {
+    const r = await cleanSongs(a); found = r.songs.filter(s => !db.songs.some(x => keyOf(x.a, x.t) === keyOf(s.a, s.t))); say('');
+    $('picks').innerHTML = found.length ? `<p><b>Tick the ones you want.</b> ${r.dropped ? `${r.dropped} marked explicit and left out. ` : ''}The lyrics get checked next.</p><ul class="list">${found.map((s, i) => `<li><label><input type="checkbox" value="${i}"> <span>${esc(s.t)}<small>${esc(s.a)}</small></span></label></li>`).join('')}</ul><button class="go" id="addpicks">Check and add</button>` : '<p>No new clean songs found. Check the spelling, or paste a YouTube link.</p>';
+  } catch (x) { say(x.message); }
+};
+$('picks').onclick = e => { if (e.target.id !== 'addpicks') return; const l = [...$('picks').querySelectorAll(':checked')].map(c => found[c.value]); if (!l.length) return say('Tick at least one song.'); $('picks').innerHTML = ''; $('who').value = ''; queue(l); };
+$('paste').onsubmit = async e => { e.preventDefault(); if (!ytKey) return say('Add your YouTube key first.'); say('Looking at that link'); try { await addLink($('link').value); $('link').value = ''; } catch (x) { say(x.message); } };
+$('words').value = db.words; $('words').onchange = () => { db.words = $('words').value; store(); };
+$('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' })); a.download = 'radio-songs.json'; a.click(); };
+$('load').onclick = () => $('file').click();
+$('file').onchange = async () => { try { const j = JSON.parse(await $('file').files[0].text()); if (!Array.isArray(j.songs)) throw 0; const have = new Set(db.songs.map(s => keyOf(s.a, s.t))); let n = 0; for (const s of j.songs) if (s.a && s.t && /^([\w-]{11})?$/.test(s.v || '') && !have.has(keyOf(s.a, s.t))) { db.songs.push({ a: String(s.a), t: String(s.t), v: s.v || '', st: ['ok', 'held'].includes(s.st) ? s.st : 'wait', why: String(s.why || ''), plays: +s.plays || 0, love: !!s.love }); n++; } store(); draw(); say(`${n} songs loaded.`); } catch { say('That file is not a radio copy.'); } $('file').value = ''; };
+
+// ---------- start ----------
+document.title = $('name').textContent = CHILD + "'s radio";
+$('site').textContent = location.origin + '/*';
+$('startertext').textContent = `${Object.values(STARTER).flat().length} songs by ${Object.keys(STARTER).length} artists, from The Beatles to Aretha Franklin. Each one is checked first.`;
+dial(); tune(false); draw();
+if (location.protocol === 'file:') { const p = $('empty'); if (p) p.textContent = 'This page has to be on a website for YouTube to play. Opening the file directly will not work.'; }
+else { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s); }
+}
+</script>
+</body>
+</html>
