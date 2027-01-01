@@ -146,11 +146,12 @@ a{color:#a81f1c;font-weight:700}
     <button class="go" id="start">Check and add the starter mix</button>
   </section>
 
+  <div id="peek" style="margin-top:20px"></div>
+
   <section id="review" hidden>
     <h2>Needs your ears</h2>
     <p>These stay off the radio until you approve them.</p>
-    <div id="peek"></div>
-    <ul class="list" id="held"></ul>
+        <ul class="list" id="held"></ul>
   </section>
 
   <section id="waiting" hidden>
@@ -281,17 +282,25 @@ async function yt(path, q) {
 const secs = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
 const playable = v => v.status?.embeddable !== false && v.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted' && secs(v.contentDetails?.duration) > 40 && secs(v.contentDetails?.duration) < 660;
 
-async function findVideo(a, t) {
-  const score = n => {
-    const ch = plain(n.channelTitle), ti = plain(n.title), A = core(a), T = plain(t);
-    if (!ti.includes(T)) return -9;
-    let x = 0;
-    if (ch.includes(A)) x += 4; else if (ti.includes(A)) x += 1;
-    for (const w of ['live', 'cover', 'karaoke', 'remix', 'reaction', 'tribute', 'lesson', 'explicit', 'slowed', 'sped', 'instrumental', 'hour', 'trailer']) if (ti.split(' ').includes(w) && !T.split(' ').includes(w)) x -= 6;
-    return x;
-  };
+// The channel must be the artist's own: "Queen", "Queen - Topic" or "QueenVEVO", not "Queen Symphonic".
+function ownChannel(channel, artist) {
+  const c = core(channel.replace(/ - Topic$/, '').replace(/\s*VEVO$/i, '').replace(/\s+(official|music|channel|band|tv)\b.*$/i, '')), A = core(artist), squash = s => s.replace(/ /g, '');
+  return !!c && (squash(c) === squash(A) || ['the ', 'and '].some(w => c.startsWith(A + ' ' + w) || A.startsWith(c + ' ' + w)));
+}
+const OTHER = ['live', 'cover', 'karaoke', 'remix', 'reaction', 'tribute', 'lesson', 'explicit', 'slowed', 'sped', 'instrumental', 'hour', 'trailer', 'symphonic', 'symphony', 'orchestra', 'orchestral', 'opera', 'operatic', 'choir', 'acoustic', 'acapella', 'piano', 'demo', 'session', 'sessions', 'concert', 'rehearsal', 'backing'];
+// 4 or more means a confident match.
+function score(n, a, t) {
+  const ti = plain(n.title), T = plain(t), A = core(a);
+  if (!ti.includes(T)) return -9;
+  let x = ownChannel(n.channelTitle, a) ? 4 : ti.includes(A) ? 1 : 0;
+  if (x && (plain(tidy(n.title)) === T || plain(tidy(n.title)).replace(/^the /, '') === A + ' ' + T)) x += 2;
+  for (const w of OTHER) if (ti.split(' ').includes(w) && !T.split(' ').includes(w)) x -= 6;
+  if (/\b(symphonic|orchestral?|live (at|in|from)|karaoke|tribute)\b/i.test(n.description || '') && isStill(n)) x -= 6;
+  return x;
+}
+async function findVideo(a, t, no = []) {
   const search = async q => ((await yt('search', { part: 'snippet', type: 'video', q, videoCategoryId: 10, videoEmbeddable: 'true', safeSearch: 'strict', maxResults: 10 })).items || [])
-    .filter(i => i.id?.videoId).map(i => ({ id: i.id.videoId, n: score(i.snippet), still: isStill(i.snippet) })).filter(x => x.n > 0);
+    .filter(i => i.id?.videoId).map(i => ({ id: i.id.videoId, n: score(i.snippet, a, t), still: isStill(i.snippet) })).filter(x => x.n > 0 && !no.includes(x.id));
   let all = await search(a + ' ' + t);
   if (!all.some(x => x.still && x.n >= 4)) all = all.concat(await search(a + ' - Topic ' + t));
   if (!all.length) return { v: '', c: '', sure: true };
@@ -312,8 +321,24 @@ async function findCovers() {
     for (const s of part) if (still.has(s.v)) { s.c = s.v; s.v = ''; }
   }
   let s;
-  while (s = old()[0]) { say(`Finding the album-cover version of ${s.t} (${old().length} to go)`); s.c = (await findVideo(s.a, s.t)).c; store(); draw(); await sleep(200); }
+  while (s = old()[0]) { say(`Finding the album-cover version of ${s.t} (${old().length} to go)`); s.c = (await findVideo(s.a, s.t, s.no)).c; store(); draw(); await sleep(200); }
   store();
+}
+
+// Once only: look again at songs matched by the older, looser rule.
+async function recheck() {
+  if (db.rule === 2) return;
+  const list = db.songs.filter(s => s.st !== 'wait' && (s.c || s.v)), ids = [...new Set(list.flatMap(s => [s.c, s.v]).filter(Boolean))], info = {};
+  for (let i = 0; i < ids.length; i += 50) for (const v of (await yt('videos', { part: 'snippet', id: ids.slice(i, i + 50).join(',') })).items || []) info[v.id] = v.snippet;
+  const poor = s => [s.c, s.v].some(id => id && info[id] && score(info[id], s.a, s.t) < 4);
+  for (const s of list.filter(poor)) {
+    say('Looking for a better version of ' + s.t);
+    const hit = await findVideo(s.a, s.t, s.no);
+    if (s.c && info[s.c] && score(info[s.c], s.a, s.t) < 4 && (hit.c || hit.v)) s.c = hit.c;
+    if (s.v && info[s.v] && score(info[s.v], s.a, s.t) < 4 && (hit.c || hit.v)) s.v = hit.sure ? hit.v : '';
+    store(); await sleep(200);
+  }
+  db.rule = 2; store();
 }
 
 // ---------- the checking queue ----------
@@ -330,7 +355,7 @@ async function check() {
   if (!ytKey) { say('Add your YouTube key first.'); $('how').open = true; $('key').focus(); return; }
   busy = true; let held = 0, added = 0, s;
   try {
-    await findCovers();
+    await findCovers(); await recheck();
     while (s = db.songs.find(x => x.st === 'wait')) {
       say(`Checking ${s.t} (${db.songs.filter(x => x.st === 'wait').length} to go)`);
       let sure = true;
@@ -365,7 +390,12 @@ async function addLink(url) {
     }
   }
   if (!out.length) throw Error(skipped ? 'YouTube marks that as not playable here: age limited, blocked from other sites, or too long.' : 'No songs found at that link.');
-  for (const s of out) { const old = db.songs.find(x => keyOf(x.a, x.t) === keyOf(s.a, s.t)); if (old && old.st === 'held' && !old.v && !old.c) db.songs.splice(db.songs.indexOf(old), 1); }
+  for (const s of out) {
+    const old = db.songs.find(x => keyOf(x.a, x.t) === keyOf(s.a, s.t));
+    if (!old) continue;
+    if (!old.v && !old.c) db.songs.splice(db.songs.indexOf(old), 1);
+    else if (vid) { if (s.c) old.c = s.c; else old.v = s.v; store(); draw(); say(`${old.t} now uses your link${s.c || db.video ? '' : ', but it is a moving video, so it only plays with music videos on'}.`); return; }
+  }
   queue(out);
 }
 
@@ -461,16 +491,33 @@ function draw() {
   $('starter').hidden = Object.entries(STARTER).every(([a, ts]) => ts.every(t => db.songs.some(s => keyOf(s.a, s.t) === keyOf(a, t))));
   const row = (s, btns, note) => `<li data-i="${db.songs.indexOf(s)}"><div><b>${esc(s.t)}</b><small>${esc(s.a)}${note ? '. ' + esc(note) : ''}</small></div>${btns}</li>`;
   $('review').hidden = !held.length;
-  $('held').innerHTML = held.map(s => row(s, (s.v || s.c ? '<button class="lite" data-do="hear">Listen</button><button class="go" data-do="yes">Approve</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', s.why)).join('');
+  $('held').innerHTML = held.map(s => row(s, (s.v || s.c ? '<button class="lite" data-do="hear">Listen</button><button class="lite" data-do="wrong">Wrong version</button><button class="go" data-do="yes">Approve</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', s.why)).join('');
   const todo = db.songs.filter(s => s.st === 'wait' || s.c === undefined).length;
   $('waiting').hidden = !todo || busy; $('waittext').textContent = `${todo} songs still to check.`;
   const f = plain($('filter').value);
-  $('songs').innerHTML = ok.filter(s => plain(s.a + ' ' + s.t).includes(f)).sort((p, q) => core(p.a) < core(q.a) ? -1 : 1).map(s => row(s, '<button class="lite" data-do="bin">Remove</button>', `Played ${s.plays} ${s.plays === 1 ? 'time' : 'times'}${s.love ? ', loved' : ''}${idOf(s) ? '' : '. Music video only, so off for now'}`)).join('') || '<li>Nothing here yet.</li>';
+  $('songs').innerHTML = ok.filter(s => plain(s.a + ' ' + s.t).includes(f)).sort((p, q) => core(p.a) < core(q.a) ? -1 : 1).map(s => row(s, (idOf(s) ? '<button class="lite" data-do="hear">Listen</button><button class="lite" data-do="wrong">Wrong version</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', `Played ${s.plays} ${s.plays === 1 ? 'time' : 'times'}${s.love ? ', loved' : ''}${idOf(s) ? '' : '. Music video only, so off for now'}`)).join('') || '<li>Nothing here yet.</li>';
+}
+function peek(s) { $('peek').innerHTML = `<p><b>${esc(s.t)}</b>, ${esc(s.a)}</p><iframe allow="autoplay; encrypted-media" title="Preview" src="https://www.youtube.com/embed/${esc(idOf(s) || s.v || s.c)}?autoplay=1&rel=0&playsinline=1"></iframe>`; $('peek').scrollIntoView({ block: 'center' }); }
+async function another(s) {
+  if (busy) return say('Still checking songs. Try again when it is done.');
+  if (!ytKey) return say('Add your YouTube key first.');
+  busy = true; $('peek').innerHTML = ''; say('Looking for another version of ' + s.t);
+  const bad = idOf(s) || s.v || s.c, no = [...(s.no || []), bad];
+  try {
+    const hit = await findVideo(s.a, s.t, no);
+    s.no = no; s.c = hit.c; s.v = hit.sure ? hit.v : '';
+    if (idOf(s)) { say(`Found another version of ${s.t}. Have a listen.`); peek(s); }
+    else if (s.v) say(`Only a music video was found for ${s.t}, so it is off while videos are off.`);
+    else { s.st = 'held'; s.why = 'No other version found. Paste a link to the right one.'; say(`No other version of ${s.t} found. Paste a link to the right one.`); }
+    store();
+  } catch (e) { say(e.message); }
+  busy = false; draw();
 }
 $('adult').addEventListener('click', e => {
   const b = e.target.closest('[data-do]'); if (!b) return;
   const s = db.songs[b.closest('li').dataset.i], act = b.dataset.do;
-  if (act === 'hear') { $('peek').innerHTML = `<iframe allow="autoplay; encrypted-media" title="Preview" src="https://www.youtube.com/embed/${esc(idOf(s) || s.v)}?autoplay=1&rel=0&playsinline=1"></iframe>`; $('peek').scrollIntoView({ block: 'center' }); return; }
+  if (act === 'hear') return peek(s);
+  if (act === 'wrong') return another(s);
   if (act === 'yes') { s.st = 'ok'; s.why = ''; }
   if (act === 'bin') db.songs.splice(db.songs.indexOf(s), 1);
   $('peek').innerHTML = ''; store(); draw();
@@ -510,7 +557,7 @@ document.title = $('name').textContent = CHILD + "'s radio";
 $('site').textContent = location.origin + '/*';
 $('startertext').textContent = `${Object.values(STARTER).flat().length} songs by ${Object.keys(STARTER).length} artists, from The Beatles to Aretha Franklin. Each one is checked first.`;
 dial(); tune(false); draw();
-if (ytKey && db.songs.some(s => s.st !== 'wait' && s.c === undefined)) check();
+if (ytKey && db.songs.some(s => s.st !== 'wait') && (db.rule !== 2 || db.songs.some(s => s.c === undefined))) check();
 if (location.protocol === 'file:') { const p = $('empty'); if (p) p.textContent = 'This page has to be on a website for YouTube to play. Opening the file directly will not work.'; }
 else { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s); }
 }
