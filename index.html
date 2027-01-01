@@ -49,7 +49,11 @@ button{cursor:pointer;border:0}
 .disc[aria-pressed=true] i{outline:7px solid var(--red);outline-offset:3px}
 .on .disc[aria-pressed=true] i{animation:spin 3s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
+.still .tv{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:center;padding:20px}
+.still .screen{aspect-ratio:1}
+.still .now b{font-size:clamp(26px,3.6vw,42px)}
 @media(max-width:720px){.front{grid-template-columns:minmax(0,1fr)}.grille{display:none}}
+@media(max-width:560px){.still .tv{grid-template-columns:240px;justify-content:center;text-align:center}}
 
 /* grown-ups */
 #adult{background:var(--cream);min-height:100vh;padding:22px 16px 60px}
@@ -115,6 +119,12 @@ a{color:#a81f1c;font-weight:700}
       </ol>
     </details>
     <div class="row"><input id="key" type="password" autocomplete="off" placeholder="Paste your key" aria-label="YouTube key"><button class="go" id="savekey">Save key</button></div>
+  </section>
+
+  <section>
+    <h2>Music videos</h2>
+    <label class="row" style="min-height:44px"><input type="checkbox" id="video"> <b>Show music videos</b></label>
+    <p id="videotext"></p>
   </section>
 
   <section>
@@ -207,12 +217,16 @@ const keyOf = (a, t) => core(a) + '|' + plain(tidy(t));
 const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 // ---------- saved data ----------
-const blank = { songs: [], words: '' };
+const blank = { songs: [], words: '', video: false };
 let db = blank, ytKey = '';
 try { db = { ...blank, ...JSON.parse(localStorage.radio || '{}') }; ytKey = localStorage.radioKey || ''; } catch {}
 const store = () => { try { localStorage.radio = JSON.stringify(db); } catch { say('This browser is not letting the radio save songs.'); } };
 const say = m => { $('status').textContent = m; $('status').hidden = !m; };
-const live = () => db.songs.filter(s => s.st === 'ok' && s.v);
+// Each song can have two YouTube ids: c shows only a still album cover, v is a moving video.
+// c is undefined until it has been looked for, and '' when there is none.
+const idOf = s => db.video ? s.v || s.c : s.c;
+const live = () => db.songs.filter(s => s.st === 'ok' && idOf(s));
+const isStill = n => / - Topic$/.test(n.channelTitle) || /^Provided to YouTube by/.test(n.description || '');
 
 // ---------- looking things up ----------
 // Apple's song search, read through a script tag because it does not allow fetch().
@@ -235,7 +249,7 @@ async function cleanSongs(artist) {
   for (const r of mine) {
     const k = plain(tidy(r.trackName));
     if (!k || bad.has(k) || seen.has(k) || /karaoke|instrumental|interview|commentary|demo|outtake|take \d/i.test(r.trackName)) continue;
-    seen.add(k); out.push({ a: r.artistName, t: tidy(r.trackName) });
+    seen.add(k); out.push({ a: r.artistName, t: tidy(r.trackName), p: r.previewUrl || '' });
   }
   return { songs: out.slice(0, 30), dropped: bad.size };
 }
@@ -268,22 +282,38 @@ const secs = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || [
 const playable = v => v.status?.embeddable !== false && v.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted' && secs(v.contentDetails?.duration) > 40 && secs(v.contentDetails?.duration) < 660;
 
 async function findVideo(a, t) {
-  const s = await yt('search', { part: 'snippet', type: 'video', q: a + ' ' + t, videoCategoryId: 10, videoEmbeddable: 'true', safeSearch: 'strict', maxResults: 8 });
-  const score = ({ snippet: n }) => {
+  const score = n => {
     const ch = plain(n.channelTitle), ti = plain(n.title), A = core(a), T = plain(t);
     if (!ti.includes(T)) return -9;
     let x = 0;
     if (ch.includes(A)) x += 4; else if (ti.includes(A)) x += 1;
-    if (/ topic$/.test(ch) && ch.includes(A)) x += 3;
     for (const w of ['live', 'cover', 'karaoke', 'remix', 'reaction', 'tribute', 'lesson', 'explicit', 'slowed', 'sped', 'instrumental', 'hour', 'trailer']) if (ti.split(' ').includes(w) && !T.split(' ').includes(w)) x -= 6;
     return x;
   };
-  const good = (s.items || []).filter(i => i.id?.videoId).map(i => [score(i), i.id.videoId]).filter(x => x[0] > 0).sort((p, q) => q[0] - p[0]);
-  if (!good.length) return null;
-  const d = await yt('videos', { part: 'contentDetails,status', id: good.map(g => g[1]).join(',') });
+  const search = async q => ((await yt('search', { part: 'snippet', type: 'video', q, videoCategoryId: 10, videoEmbeddable: 'true', safeSearch: 'strict', maxResults: 10 })).items || [])
+    .filter(i => i.id?.videoId).map(i => ({ id: i.id.videoId, n: score(i.snippet), still: isStill(i.snippet) })).filter(x => x.n > 0);
+  let all = await search(a + ' ' + t);
+  if (!all.some(x => x.still && x.n >= 4)) all = all.concat(await search(a + ' - Topic ' + t));
+  if (!all.length) return { v: '', c: '', sure: true };
+  const d = await yt('videos', { part: 'contentDetails,status', id: [...new Set(all.map(x => x.id))].join(',') });
   const okIds = new Set((d.items || []).filter(playable).map(v => v.id));
-  const hit = good.find(g => okIds.has(g[1]));
-  return hit ? { v: hit[1], sure: hit[0] >= 4 } : null;
+  all = all.filter(x => okIds.has(x.id)).sort((p, q) => q.n - p.n);
+  const c = all.find(x => x.still && x.n >= 4), v = all.find(x => !x.still && x.n >= 4) || (c ? null : all.find(x => !x.still));
+  return { v: v?.id || '', c: c?.id || '', sure: !v || v.n >= 4 };
+}
+
+// Songs saved before the still-cover option existed need one looked up.
+async function findCovers() {
+  const old = () => db.songs.filter(s => s.st !== 'wait' && s.c === undefined);
+  const first = old().filter(s => s.v);
+  for (let i = 0; i < first.length; i += 50) {
+    const part = first.slice(i, i + 50), r = await yt('videos', { part: 'snippet', id: part.map(s => s.v).join(',') });
+    const still = new Set((r.items || []).filter(v => isStill(v.snippet)).map(v => v.id));
+    for (const s of part) if (still.has(s.v)) { s.c = s.v; s.v = ''; }
+  }
+  let s;
+  while (s = old()[0]) { say(`Finding the album-cover version of ${s.t} (${old().length} to go)`); s.c = (await findVideo(s.a, s.t)).c; store(); draw(); await sleep(200); }
+  store();
 }
 
 // ---------- the checking queue ----------
@@ -291,7 +321,7 @@ let busy = false;
 function queue(list) {
   const have = new Set(db.songs.map(s => keyOf(s.a, s.t)));
   let n = 0;
-  for (const s of list) { const k = keyOf(s.a, s.t); if (have.has(k)) continue; have.add(k); db.songs.push({ a: s.a, t: s.t, v: s.v || '', st: 'wait', why: '', plays: 0, love: false }); n++; }
+  for (const s of list) { const k = keyOf(s.a, s.t); if (have.has(k)) continue; have.add(k); db.songs.push({ a: s.a, t: s.t, v: s.v || '', ...(s.c !== undefined && { c: s.c }), st: 'wait', why: '', plays: 0, love: false }); n++; }
   store(); draw();
   if (n) check(); else say('Those songs are already in your list.');
 }
@@ -300,17 +330,20 @@ async function check() {
   if (!ytKey) { say('Add your YouTube key first.'); $('how').open = true; $('key').focus(); return; }
   busy = true; let held = 0, added = 0, s;
   try {
+    await findCovers();
     while (s = db.songs.find(x => x.st === 'wait')) {
       say(`Checking ${s.t} (${db.songs.filter(x => x.st === 'wait').length} to go)`);
       let sure = true;
-      if (!s.v) { const hit = await findVideo(s.a, s.t); if (hit) { s.v = hit.v; sure = hit.sure; } }
-      s.why = !s.v ? 'No suitable video found. Paste a link to add it.' : await lyricCheck(s.a, s.t) || (sure ? '' : 'Not sure this is the right recording');
+      if (!s.v && !s.c) { const hit = await findVideo(s.a, s.t); s.v = hit.v; s.c = hit.c; sure = hit.sure; }
+      else if (s.c === undefined) s.c = (await findVideo(s.a, s.t)).c;
+      s.why = !s.v && !s.c ? 'No suitable video found. Paste a link to add it.' : await lyricCheck(s.a, s.t) || (sure ? '' : 'Not sure this is the right recording');
       s.st = s.why ? 'held' : 'ok'; s.why ? held++ : added++;
       store(); draw(); await sleep(1500);   // stay inside the lyrics service's limit
     }
     say(`Done. ${added} on the radio${held ? `, ${held} waiting for you below` : ''}.`);
   } catch (e) { say(e.message || 'Could not reach YouTube. Check the connection.'); }
-  busy = false; draw();
+  busy = false; draw(); dial();
+  if (!now) tune(false);
 }
 
 async function addLink(url) {
@@ -328,16 +361,16 @@ async function addLink(url) {
       if (!playable(v)) { skipped++; continue; }
       let a = v.snippet.channelTitle.replace(/ - Topic$|VEVO$/g, ''), t = tidy(v.snippet.title);
       const m = /^(.+?)\s+[-–]\s+(.+)$/.exec(t); if (m) { a = m[1]; t = m[2]; }
-      out.push({ a, t, v: v.id });
+      out.push(isStill(v.snippet) ? { a, t, c: v.id } : { a, t, v: v.id });
     }
   }
   if (!out.length) throw Error(skipped ? 'YouTube marks that as not playable here: age limited, blocked from other sites, or too long.' : 'No songs found at that link.');
-  for (const s of out) { const old = db.songs.find(x => keyOf(x.a, x.t) === keyOf(s.a, s.t)); if (old && old.st === 'held' && !old.v) db.songs.splice(db.songs.indexOf(old), 1); }
+  for (const s of out) { const old = db.songs.find(x => keyOf(x.a, x.t) === keyOf(s.a, s.t)); if (old && old.st === 'held' && !old.v && !old.c) db.songs.splice(db.songs.indexOf(old), 1); }
   queue(out);
 }
 
 // ---------- the radio ----------
-let player, ready = false, now = null, station = '*', recent = [], fails = 0, wanted = false, lock;
+let player, ready = false, now = null, nowId = '', station = '*', recent = [], fails = 0, wanted = false, lock;
 const inStation = s => station === '*' || (station === '+' ? s.love : s.a === station);
 
 function choose() {
@@ -345,7 +378,7 @@ function choose() {
   if (!pool.length) return null;
   const gap = Math.min(NO_REPEAT, pool.length - 1);
   const block = new Set(gap ? recent.slice(-gap) : []);
-  pool = pool.filter(s => !block.has(s.v));
+  pool = pool.filter(s => !block.has(idOf(s)));
   if (station === '*' && now) { const other = pool.filter(s => s.a !== now.a); if (other.length) pool = other; }
   // Loved songs come up more; songs he has heard less come up more, until he knows them.
   const w = s => (s.love ? 2 : 1) * (s.plays < KNOWN_AFTER ? 1.6 : 1);
@@ -355,22 +388,22 @@ function choose() {
 function tune(play) {
   const s = choose();
   if (!s) { now = null; wanted = false; if (ready) player.stopVideo(); face(); return; }
-  now = s; recent.push(s.v); recent = recent.slice(-50);
+  now = s; nowId = idOf(s); recent.push(nowId); recent = recent.slice(-50);
   wanted = play;
-  if (!player) boot(); else if (ready) play ? player.loadVideoById(s.v) : player.cueVideoById(s.v);
+  if (!player) boot(); else if (ready) play ? player.loadVideoById(nowId) : player.cueVideoById(nowId);
   face();
 }
 function boot() {
   if (!window.YT?.Player || player || !now) return;
   player = new YT.Player('player', {
-    width: '100%', height: '100%', videoId: now.v,
+    width: '100%', height: '100%', videoId: nowId,
     playerVars: { rel: 0, fs: 0, disablekb: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
     events: {
-      onReady() { ready = true; if (player.getVideoData?.().video_id !== now?.v && now) player.cueVideoById(now.v); if (wanted) player.playVideo(); },
+      onReady() { ready = true; if (player.getVideoData?.().video_id !== nowId && now) player.cueVideoById(nowId); if (wanted) player.playVideo(); },
       onStateChange({ data }) {
         if (data === 1) {
           const id = player.getVideoData?.().video_id;
-          if (now && id && id !== now.v) { player.loadVideoById(now.v); return; }  // a suggested video was tapped
+          if (now && id && id !== nowId) { player.loadVideoById(nowId); return; }  // a suggested video was tapped
           fails = 0; wanted = true; awake(true);
         }
         if (data === 2) { wanted = false; awake(false); }
@@ -379,7 +412,7 @@ function boot() {
       },
       onError({ data }) {
         if (data === 153) { $('title').textContent = 'YouTube needs this page to be on a website'; $('artist').textContent = ''; return; }
-        if (now && [100, 101, 150].includes(data)) { now.st = 'held'; now.why = 'YouTube will not play this video here. Remove it, then paste another link.'; store(); }
+        if (now && [100, 101, 150].includes(data)) { if (now.c === nowId) now.c = ''; if (now.v === nowId) now.v = ''; if (!now.v && !now.c) { now.st = 'held'; now.why = 'YouTube will not play this here. Remove it, then paste another link.'; } store(); }
         if (++fails < 5) tune(wanted); else { wanted = false; face(); $('title').textContent = 'Having trouble. Press play to try again.'; fails = 0; }
         dial();
       }
@@ -391,7 +424,7 @@ async function awake(on) { try { if (on && !lock) { lock = await navigator.wakeL
 document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) awake(true); });
 
 function face() {
-  $('radio').classList.toggle('on', wanted && !!now);
+  $('radio').classList.toggle('on', wanted && !!now); $('radio').classList.toggle('still', !db.video);
   $('title').textContent = now ? now.t : ''; $('artist').textContent = now ? now.a : '';
   $('love').setAttribute('aria-pressed', !!now?.love);
   $('play').setAttribute('aria-label', wanted ? 'Pause' : 'Play');
@@ -403,7 +436,7 @@ function dial() {
   if (station !== '*' && station !== '+' && !by[station]) station = '*';
   const loved = live().filter(s => s.love);
   const disc = (id, label, mark, v) => `<button class="disc" data-s="${esc(id)}" aria-pressed="${station === id}"><i><span style="--c:hsl(${hue(label)} 65% 42%)${v ? `;background-image:url(https://i.ytimg.com/vi/${esc(v)}/mqdefault.jpg)` : ''}">${v ? '' : esc(mark)}</span></i>${esc(label)}</button>`;
-  $('dial').innerHTML = !names.length ? '' : disc('*', 'Everything', '★') + (loved.length ? disc('+', 'Songs I love', '♥') : '') + names.map(a => disc(a, a, core(a)[0]?.toUpperCase(), by[a][0].v)).join('');
+  $('dial').innerHTML = !names.length ? '' : disc('*', 'Everything', '★') + (loved.length ? disc('+', 'Songs I love', '♥') : '') + names.map(a => disc(a, a, core(a)[0]?.toUpperCase(), idOf(by[a][0]))).join('');
 }
 $('dial').onclick = e => { const b = e.target.closest('.disc'); if (!b) return; station = b.dataset.s; dial(); tune(true); };
 $('play').onclick = () => { if (!now) return tune(true); wanted = !wanted; if (ready) wanted ? player.playVideo() : player.pauseVideo(); face(); };
@@ -415,56 +448,69 @@ let sumA, sumB;
 $('gate').onclick = () => { sumA = 6 + Math.floor(Math.random() * 4); sumB = 12 + Math.floor(Math.random() * 7); $('sumq').textContent = `What is ${sumA} × ${sumB}?`; $('ans').value = ''; $('ask').showModal(); };
 $('no').onclick = () => $('ask').close();
 $('askform').onsubmit = e => { e.preventDefault(); if (+$('ans').value !== sumA * sumB) { $('ans').value = ''; $('sumq').textContent = `Not quite. What is ${sumA} × ${sumB}?`; return; } $('ask').close(); if (ready) player.pauseVideo(); wanted = false; face(); $('radio').hidden = true; $('adult').hidden = false; draw(); scrollTo(0, 0); };
-$('back').onclick = () => { $('peek').innerHTML = ''; $('adult').hidden = true; $('radio').hidden = false; dial(); if (!now || now.st !== 'ok' || !db.songs.includes(now)) tune(false); face(); };
+$('back').onclick = () => { hush(); $('peek').innerHTML = ''; $('adult').hidden = true; $('radio').hidden = false; dial(); if (!now || now.st !== 'ok' || !db.songs.includes(now) || idOf(now) !== nowId) tune(false); face(); };
 
 function draw() {
-  const L = live(), held = db.songs.filter(s => s.st === 'held'), wait = db.songs.filter(s => s.st === 'wait');
+  const L = live(), held = db.songs.filter(s => s.st === 'held');
   const known = L.filter(s => s.plays >= KNOWN_AFTER).length;
   $('sum').textContent = L.length ? `${L.length} songs by ${new Set(L.map(s => s.a)).size} artists on the radio. ${CHILD} has heard ${known} of them ${KNOWN_AFTER} times or more.` : 'No songs on the radio yet.';
+  const ok = db.songs.filter(s => s.st === 'ok'), off = ok.length - L.length;
+  $('video').checked = db.video;
+  $('videotext').textContent = db.video ? 'Plays the music video when there is one.' : 'Plays versions that show only a still album cover.' + (off ? ` ${off} ${off === 1 ? 'song has' : 'songs have'} no such version and will not play while this is off.` : '');
   $('key').placeholder = ytKey ? 'Key saved. Paste a new one to replace it' : 'Paste your key';
   $('starter').hidden = Object.entries(STARTER).every(([a, ts]) => ts.every(t => db.songs.some(s => keyOf(s.a, s.t) === keyOf(a, t))));
   const row = (s, btns, note) => `<li data-i="${db.songs.indexOf(s)}"><div><b>${esc(s.t)}</b><small>${esc(s.a)}${note ? '. ' + esc(note) : ''}</small></div>${btns}</li>`;
   $('review').hidden = !held.length;
-  $('held').innerHTML = held.map(s => row(s, (s.v ? '<button class="lite" data-do="hear">Listen</button><button class="go" data-do="yes">Approve</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', s.why)).join('');
-  $('waiting').hidden = !wait.length || busy; $('waittext').textContent = `${wait.length} songs still to check.`;
+  $('held').innerHTML = held.map(s => row(s, (s.v || s.c ? '<button class="lite" data-do="hear">Listen</button><button class="go" data-do="yes">Approve</button>' : '') + '<button class="lite" data-do="bin">Remove</button>', s.why)).join('');
+  const todo = db.songs.filter(s => s.st === 'wait' || s.c === undefined).length;
+  $('waiting').hidden = !todo || busy; $('waittext').textContent = `${todo} songs still to check.`;
   const f = plain($('filter').value);
-  $('songs').innerHTML = L.filter(s => plain(s.a + ' ' + s.t).includes(f)).sort((p, q) => core(p.a) < core(q.a) ? -1 : 1).map(s => row(s, '<button class="lite" data-do="bin">Remove</button>', `Played ${s.plays} ${s.plays === 1 ? 'time' : 'times'}${s.love ? ', loved' : ''}`)).join('') || '<li>Nothing here yet.</li>';
+  $('songs').innerHTML = ok.filter(s => plain(s.a + ' ' + s.t).includes(f)).sort((p, q) => core(p.a) < core(q.a) ? -1 : 1).map(s => row(s, '<button class="lite" data-do="bin">Remove</button>', `Played ${s.plays} ${s.plays === 1 ? 'time' : 'times'}${s.love ? ', loved' : ''}${idOf(s) ? '' : '. Music video only, so off for now'}`)).join('') || '<li>Nothing here yet.</li>';
 }
 $('adult').addEventListener('click', e => {
   const b = e.target.closest('[data-do]'); if (!b) return;
   const s = db.songs[b.closest('li').dataset.i], act = b.dataset.do;
-  if (act === 'hear') { $('peek').innerHTML = `<iframe allow="autoplay; encrypted-media" title="Preview" src="https://www.youtube.com/embed/${esc(s.v)}?autoplay=1&rel=0&playsinline=1"></iframe>`; $('peek').scrollIntoView({ block: 'center' }); return; }
+  if (act === 'hear') { $('peek').innerHTML = `<iframe allow="autoplay; encrypted-media" title="Preview" src="https://www.youtube.com/embed/${esc(idOf(s) || s.v)}?autoplay=1&rel=0&playsinline=1"></iframe>`; $('peek').scrollIntoView({ block: 'center' }); return; }
   if (act === 'yes') { s.st = 'ok'; s.why = ''; }
   if (act === 'bin') db.songs.splice(db.songs.indexOf(s), 1);
   $('peek').innerHTML = ''; store(); draw();
 });
 $('filter').oninput = draw;
+$('video').onchange = () => { db.video = $('video').checked; store(); draw(); };
 $('resume').onclick = check;
-$('savekey').onclick = () => { const k = $('key').value.trim(); if (!k) return; ytKey = k; $('key').value = ''; try { localStorage.radioKey = k; } catch {} $('how').open = false; say('Key saved.'); draw(); if (db.songs.some(s => s.st === 'wait')) check(); };
+$('savekey').onclick = () => { const k = $('key').value.trim(); if (!k) return; ytKey = k; $('key').value = ''; try { localStorage.radioKey = k; } catch {} $('how').open = false; say('Key saved.'); draw(); if (db.songs.some(s => s.st === 'wait' || s.c === undefined)) check(); };
 $('start').onclick = () => queue(Object.entries(STARTER).flatMap(([a, ts]) => ts.map(t => ({ a, t }))));
 $('ideas').innerHTML = IDEAS.map(a => `<button type="button" class="lite">${esc(a)}</button>`).join('');
 $('ideas').onclick = e => { if (e.target.tagName === 'BUTTON') { $('who').value = e.target.textContent; $('find').requestSubmit(); } };
 let found = [];
 $('find').onsubmit = async e => {
   e.preventDefault(); const a = $('who').value.trim(); if (!a) return;
-  say('Looking up ' + a);
+  hush(); say('Looking up ' + a);
   try {
     const r = await cleanSongs(a); found = r.songs.filter(s => !db.songs.some(x => keyOf(x.a, x.t) === keyOf(s.a, s.t))); say('');
-    $('picks').innerHTML = found.length ? `<p><b>Tick the ones you want.</b> ${r.dropped ? `${r.dropped} marked explicit and left out. ` : ''}The lyrics get checked next.</p><ul class="list">${found.map((s, i) => `<li><label><input type="checkbox" value="${i}"> <span>${esc(s.t)}<small>${esc(s.a)}</small></span></label></li>`).join('')}</ul><button class="go" id="addpicks">Check and add</button>` : '<p>No new clean songs found. Check the spelling, or paste a YouTube link.</p>';
+    $('picks').innerHTML = found.length ? `<p class="row"><button class="go" id="pick5">Pick ${Math.min(5, found.length)} for me</button> <span>Don't know the songs? This adds the first ones Apple lists.</span></p><p><b>Or tick the ones you want.</b> ${r.dropped ? `${r.dropped} marked explicit and left out. ` : ''}The lyrics get checked next.</p><ul class="list">${found.map((s, i) => `<li><label><input type="checkbox" value="${i}"> <span>${esc(s.t)}<small>${esc(s.a)}</small></span></label>${s.p ? `<button type="button" class="lite" data-p="${i}" aria-label="Hear ${esc(s.t)}">Hear it</button>` : ''}</li>`).join('')}</ul><button class="go" id="addpicks">Check and add</button>` : '<p>No new clean songs found. Check the spelling, or paste a YouTube link.</p>';
   } catch (x) { say(x.message); }
 };
-$('picks').onclick = e => { if (e.target.id !== 'addpicks') return; const l = [...$('picks').querySelectorAll(':checked')].map(c => found[c.value]); if (!l.length) return say('Tick at least one song.'); $('picks').innerHTML = ''; $('who').value = ''; queue(l); };
+const clip = new Audio(); let clipBtn;
+const hush = () => { clip.pause(); if (clipBtn) clipBtn.textContent = 'Hear it'; clipBtn = null; };
+clip.onended = hush;
+$('picks').onclick = e => {
+  const b = e.target;
+  if (b.dataset.p) { const same = b === clipBtn; hush(); if (!same) { clipBtn = b; b.textContent = 'Stop'; clip.src = found[b.dataset.p].p; clip.play().catch(() => { if (clipBtn === b) { hush(); say('That preview would not play.'); } }); } return; }
+  if (b.id !== 'addpicks' && b.id !== 'pick5') return;
+  const l = b.id === 'pick5' ? found.slice(0, 5) : [...$('picks').querySelectorAll(':checked')].map(c => found[c.value]); if (!l.length) return say('Tick at least one song.'); hush(); $('picks').innerHTML = ''; $('who').value = ''; queue(l); };
 $('paste').onsubmit = async e => { e.preventDefault(); if (!ytKey) return say('Add your YouTube key first.'); say('Looking at that link'); try { await addLink($('link').value); $('link').value = ''; } catch (x) { say(x.message); } };
 $('words').value = db.words; $('words').onchange = () => { db.words = $('words').value; store(); };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' })); a.download = 'radio-songs.json'; a.click(); };
 $('load').onclick = () => $('file').click();
-$('file').onchange = async () => { try { const j = JSON.parse(await $('file').files[0].text()); if (!Array.isArray(j.songs)) throw 0; const have = new Set(db.songs.map(s => keyOf(s.a, s.t))); let n = 0; for (const s of j.songs) if (s.a && s.t && /^([\w-]{11})?$/.test(s.v || '') && !have.has(keyOf(s.a, s.t))) { db.songs.push({ a: String(s.a), t: String(s.t), v: s.v || '', st: ['ok', 'held'].includes(s.st) ? s.st : 'wait', why: String(s.why || ''), plays: +s.plays || 0, love: !!s.love }); n++; } store(); draw(); say(`${n} songs loaded.`); } catch { say('That file is not a radio copy.'); } $('file').value = ''; };
+$('file').onchange = async () => { try { const j = JSON.parse(await $('file').files[0].text()); if (!Array.isArray(j.songs)) throw 0; const have = new Set(db.songs.map(s => keyOf(s.a, s.t))); let n = 0; for (const s of j.songs) if (s.a && s.t && [s.v, s.c].every(x => /^([\w-]{11})?$/.test(x || '')) && !have.has(keyOf(s.a, s.t))) { db.songs.push({ a: String(s.a), t: String(s.t), v: s.v || '', ...(s.c !== undefined && { c: s.c }), st: ['ok', 'held'].includes(s.st) ? s.st : 'wait', why: String(s.why || ''), plays: +s.plays || 0, love: !!s.love }); n++; } store(); draw(); say(`${n} songs loaded.`); } catch { say('That file is not a radio copy.'); } $('file').value = ''; };
 
 // ---------- start ----------
 document.title = $('name').textContent = CHILD + "'s radio";
 $('site').textContent = location.origin + '/*';
 $('startertext').textContent = `${Object.values(STARTER).flat().length} songs by ${Object.keys(STARTER).length} artists, from The Beatles to Aretha Franklin. Each one is checked first.`;
 dial(); tune(false); draw();
+if (ytKey && db.songs.some(s => s.st !== 'wait' && s.c === undefined)) check();
 if (location.protocol === 'file:') { const p = $('empty'); if (p) p.textContent = 'This page has to be on a website for YouTube to play. Opening the file directly will not work.'; }
 else { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s); }
 }
